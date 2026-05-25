@@ -622,7 +622,7 @@
   // Cargar datos de estudiantes
   async function loadStudentData() {
     try {
-      const response = await fetch('../datos/asistencia.json');
+      const response = await fetch('/api/estudiantes');
       estudiantesData = await response.json();
       document.getElementById('badge-students').textContent = estudiantesData.length;
       updateDashboardStats();
@@ -930,7 +930,7 @@
     document.getElementById('search-results').innerHTML = '<div style="padding:12px;color:var(--muted);font-size:12px;text-align:center;">Ingresa nombre o número de registro</div>';
   }
 
-  function marcarAsistencia() {
+  async function marcarAsistencia() {
     if (!selectedStudent) {
       alert('⚠️ Selecciona un estudiante primero');
       return;
@@ -939,33 +939,54 @@
     const today = new Date();
     const fechaFormato = today.toISOString().split('T')[0];
     const horaFormato = today.toTimeString().split(' ')[0];
+    const fechaCompleta = `${fechaFormato} ${horaFormato}`;
 
-    if (selectedStudent.asistio && selectedStudent.fecha === fechaFormato) {
+    const fechaGuardada = selectedStudent.fecha ? String(selectedStudent.fecha).split(' ')[0] : null;
+    if (selectedStudent.asistio && fechaGuardada === fechaFormato) {
       alert('ℹ️ Este estudiante ya fue marcado como presente hoy');
       return;
     }
 
-    selectedStudent.asistio = true;
-    selectedStudent.fecha = fechaFormato + ' ' + horaFormato;
+    try {
+      const response = await fetch('/api/marcar-asistencia', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          estudiante_id: selectedStudent.id,
+          asistio: true,
+          fecha: fechaCompleta
+        })
+      });
 
-    // Actualizar UI
-    updateDashboardStats();
-    renderEstudiantes();
-    renderMaterias();
-    renderReportes();
+      const result = await response.json();
+      if (!response.ok) {
+        throw new Error(result.error || 'No se pudo guardar la asistencia');
+      }
 
-    // Mostrar confirmación
-    const confirmDiv = document.createElement('div');
-    confirmDiv.style.cssText = 'position:fixed;top:20px;right:20px;background:var(--green);color:#08090d;padding:16px 24px;border-radius:8px;font-weight:700;z-index:1000;animation:slideIn 0.3s ease;';
-    confirmDiv.innerHTML = `✓ ${selectedStudent.nombre} - Presente`;
-    document.body.appendChild(confirmDiv);
-    
-    setTimeout(() => confirmDiv.remove(), 3000);
+      // Actualizar datos locales con la respuesta del servidor
+      const index = estudiantesData.findIndex(e => e.id === selectedStudent.id);
+      if (index !== -1) {
+        estudiantesData[index] = result.estudiante;
+      }
 
-    // Resetear selección
-    selectedStudent = null;
-    const div = document.getElementById('selected-student');
-    div.innerHTML = '<div style="color:var(--muted);text-align:center;">Selecciona un estudiante</div>';
+      updateDashboardStats();
+      renderEstudiantes();
+      renderMaterias();
+      renderReportes();
+
+      const confirmDiv = document.createElement('div');
+      confirmDiv.style.cssText = 'position:fixed;top:20px;right:20px;background:var(--green);color:#08090d;padding:16px 24px;border-radius:8px;font-weight:700;z-index:1000;animation:slideIn 0.3s ease;';
+      confirmDiv.innerHTML = `✓ ${selectedStudent.nombre} - Presente guardado`;
+      document.body.appendChild(confirmDiv);
+      setTimeout(() => confirmDiv.remove(), 3000);
+
+      selectedStudent = null;
+      const div = document.getElementById('selected-student');
+      div.innerHTML = '<div style="color:var(--muted);text-align:center;">Selecciona un estudiante</div>';
+    } catch (error) {
+      console.error('Error guardando asistencia:', error);
+      alert('❌ Error al guardar asistencia. Revisa la consola o el servidor.');
+    }
   }
 
   function updateClock() {
